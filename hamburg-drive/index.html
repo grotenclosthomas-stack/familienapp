@@ -422,6 +422,7 @@ const W = {
   bGrid: new Map(), // Gebäude-Index für Kollision
   districts: [],    // {name, x, y}
   bounds: null,     // echte Stadtteilgrenzen
+  holes: [],        // Inseln in Gewässern
   tiles: new Map(), // key -> 'loading'|'done'|'fail'
   grid: new Map(),  // Straßen-Index: "gx_gy" -> [segIdx]
   segs: [],         // [x1,y1,x2,y2,w,maxSpeed,roadIdx]
@@ -716,6 +717,42 @@ function ensureTilesAround(x, y, r = 1, ax = 0, ay = 0) {
   }
   order.sort((a, b) => a[2] - b[2]);
   for (const [dx, dy] of order) loadTile(tx + dx, ty + dy);
+}
+
+/* ---------- Große Gewässer: Alster, Elbe, Hafenbecken ---------- */
+async function loadBigWater() {
+  const key = '__water_v1';
+  let j = SRC.local ? await fetchLocal('water.json') : await dbGet(key);
+  if (!j) {
+    j = await opRetry(`[out:json][timeout:120];
+area["name"="Hamburg"]["admin_level"="4"]->.a;
+(
+rel(area.a)["natural"="water"];
+rel(area.a)["waterway"="riverbank"];
+);
+out geom;`, 2);
+    try { dbPut(key, j); } catch (e) {}
+  }
+  let n = 0;
+  for (const el of (j.elements || [])) {
+    if (el.type !== 'relation' || !el.members) continue;
+    const outer = [], inner = [];
+    for (const m of el.members) {
+      if (!m.geometry || m.geometry.length < 2) continue;
+      const ring = m.geometry.map(g => [toX(g.lon), toY(g.lat)]);
+      (m.role === 'inner' ? inner : outer).push(ring);
+    }
+    for (const ring of mergeRings(outer)) {
+      if (ring.length < 8) continue;
+      W.water.push({ pts: simplify(ring, 4), big: true });
+      n++;
+    }
+    for (const ring of mergeRings(inner)) {
+      if (ring.length < 8) continue;
+      W.holes.push({ pts: simplify(ring, 4) });
+    }
+  }
+  return n;
 }
 
 /* ---------- Stadtteilgrenzen (admin_level 10) ---------- */
@@ -1220,11 +1257,20 @@ function drawTrees(sc) {
 
 function drawWater() {
   ctx.fillStyle = pc('water');
+  /* große Flächen zuerst, damit kleinere darauf liegen */
   ctx.strokeStyle = pc('waterD');
   ctx.lineWidth = 2.2;
   for (const w of W.water) {
     if (!bboxVisible(w.pts)) continue;
     poly(w.pts); ctx.fill(); ctx.stroke();
+  }
+  /* Inseln in den großen Gewässern ausstanzen */
+  if (W.holes.length) {
+    ctx.fillStyle = pc('ground');
+    for (const h of W.holes) {
+      if (!bboxVisible(h.pts)) continue;
+      poly(h.pts); ctx.fill();
+    }
   }
   /* leichte Wellenstruktur */
   if (cam.zoom > 7) {
@@ -2616,6 +2662,9 @@ async function boot() {
     const total = W.tiles.size || 1;
     prog(26 + Math.min(70, (roads + full) / (total * 2) * 70),
       W.roads.length + ' Straßen · ' + W.buildings.length + ' Gebäude · ' + W.pois.length + ' Orte');
+    const waited = Date.now() - t0;
+    if (waited > 22000 && !W.segs.length)
+      lmsg.textContent = 'Die OpenStreetMap-Server antworten gerade langsam. Ich versuche es weiter …';
     if (W.segs.length > 200 && roads >= 1) ok = true;
     if (ok && W.segs.length > 200 && (full >= 1 || Date.now() - t0 > 11000)) break;
   }
@@ -2659,6 +2708,7 @@ async function boot() {
     running = true; last = performance.now();
     initAudio(); soundOn(true);
     if (!newJob()) job.freeRoam = true;
+    loadBigWater().catch(() => {});
     loadBoundaries().then(n => {
       if (n) {
         const all = new Set(W.bounds.map(b => b.name));
