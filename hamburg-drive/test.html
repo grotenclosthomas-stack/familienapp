@@ -1,0 +1,48 @@
+<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Overpass-Test</title>
+<style>body{font:13px/1.5 ui-monospace,monospace;background:#0d1117;color:#c9d1d9;padding:12px;margin:0}
+pre{white-space:pre-wrap;word-break:break-word;background:#161b22;padding:8px;border-radius:6px;max-height:40vh;overflow:auto}
+h3{margin:14px 0 6px;font-size:13px;color:#7ee787}</style></head><body>
+<h2>Overpass-Diagnose</h2><div id="out"></div>
+<script>
+const out = document.getElementById('out');
+function log(h, s) { const d = document.createElement('div'); d.innerHTML = '<h3>' + h + '</h3><pre>' + s + '</pre>'; out.appendChild(d); }
+const MIRRORS = ['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.osm.jp/api/interpreter'];
+const BB = '(53.5474,9.9867,53.5532,9.9964)';
+const QA = `[out:json][timeout:50];
+(
+way["highway"]["highway"!~"^(proposed|construction|raceway|bus_guideway|elevator|corridor|platform|steps)$"]${BB};
+way["natural"="water"]${BB};
+way["leisure"~"^(park|garden|pitch|playground|golf_course)$"]${BB};
+node["shop"]${BB};
+);
+out geom;`;
+const QB = `[out:json][timeout:90];
+(way["building"]${BB};);
+out geom;`;
+const QC = `[out:json][timeout:25];way${BB}["highway"];out count;`;
+
+async function test(name, url, q) {
+  const t0 = performance.now();
+  try {
+    const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q),
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+    const txt = await r.text();
+    const ms = Math.round(performance.now() - t0);
+    let info = 'HTTP ' + r.status + ' | ' + ms + ' ms | ' + (txt.length/1024).toFixed(1) + ' KB';
+    try { const j = JSON.parse(txt); info += ' | Elemente: ' + (j.elements ? j.elements.length : 'keine'); }
+    catch (e) { info += ' | KEIN JSON: ' + txt.slice(0, 400); }
+    log(name, info);
+  } catch (e) {
+    log(name, 'FEHLER: ' + (e && e.name) + ' — ' + (e && e.message));
+  }
+}
+(async () => {
+  log('Start', 'Origin: ' + location.origin);
+  await test('1) Zähl-Query, overpass-api.de', MIRRORS[0], QC);
+  await test('2) Query A (Straßen+Shops), overpass-api.de', MIRRORS[0], QA);
+  await test('3) Query B (Gebäude), overpass-api.de', MIRRORS[0], QB);
+  for (let i = 1; i < MIRRORS.length; i++) await test('4.' + i + ') Zähl-Query, ' + new URL(MIRRORS[i]).host, MIRRORS[i], QC);
+  log('Fertig', 'alle Tests durch');
+})();
+</script></body></html>
