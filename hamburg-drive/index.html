@@ -2435,6 +2435,38 @@ function snapToRoad() {
 }
 
 const DEMO = /[?&]demo=1/.test(location.search);
+const DBG = /[?&]debug=1/.test(location.search);
+
+/* Diagnose: Fehler und Zustand sichtbar machen */
+let dbgBox = null;
+function dbgInit() {
+  if (!DBG) return;
+  dbgBox = document.createElement('div');
+  dbgBox.style.cssText = 'position:fixed;left:6px;top:calc(env(safe-area-inset-top) + 70px);z-index:99;' +
+    'background:rgba(0,0,0,.82);color:#9fe;font:11px/1.45 ui-monospace,monospace;padding:7px 9px;' +
+    'border-radius:8px;max-width:78vw;max-height:52vh;overflow:auto;white-space:pre-wrap;pointer-events:none';
+  document.body.appendChild(dbgBox);
+  window.addEventListener('error', e => dbgLog('FEHLER: ' + e.message + ' @' + (e.lineno || '?')));
+  window.addEventListener('unhandledrejection', e => dbgLog('PROMISE: ' + (e.reason && e.reason.message || e.reason)));
+  setInterval(dbgState, 700);
+}
+const dbgLines = [];
+function dbgLog(s) { dbgLines.push(s); if (dbgLines.length > 6) dbgLines.shift(); }
+function dbgState() {
+  if (!dbgBox) return;
+  const t = [...W.tiles.entries()].slice(0, 4).map(([k, v]) => k + '=' + v).join(' ');
+  dbgBox.textContent =
+    'Auto ' + car.x.toFixed(0) + ',' + car.y.toFixed(0) + '  cam ' + cam.x.toFixed(0) + ',' + cam.y.toFixed(0) +
+    '  zoom ' + cam.zoom.toFixed(1) +
+    '\nStraßen ' + W.roads.length + '  Segm ' + W.segs.length + '  Geb ' + W.buildings.length +
+    '  POI ' + W.pois.length + '  Grün ' + W.green.length + '  Wasser ' + W.water.length +
+    '\nsichtbar: ' + W.roads.filter(r => bboxVisible(r.pts)).length + ' Straßen, ' +
+    W.buildings.filter(b => bboxVisible(b.pts)).length + ' Geb' +
+    '\nview ' + view.x0.toFixed(0) + '..' + view.x1.toFixed(0) + ' / ' + view.y0.toFixed(0) + '..' + view.y1.toFixed(0) +
+    '\nerste Straße: ' + (W.roads[0] ? W.roads[0].pts[0].toFixed(0) + ',' + W.roads[0].pts[1].toFixed(0) + ' ' + (W.roads[0].name || W.roads[0].type) : '—') +
+    '\nKacheln ' + W.tiles.size + ' ' + t +
+    '\n' + dbgLines.join('\n');
+}
 
 /* ---------- Loop ---------- */
 let last = 0, running = false;
@@ -2519,6 +2551,7 @@ function prog(p, txt) { barIn.style.width = p + '%'; if (txt) lstat.textContent 
 
 async function boot() {
   resize();
+  dbgInit();
   await detectLocalData();
   if (DEMO) {
     loadDemoCity();
