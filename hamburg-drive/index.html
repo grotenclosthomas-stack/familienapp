@@ -1840,6 +1840,7 @@ const TRAFFIC_COLORS = [
 ];
 const traffic = [];
 const MAX_TRAFFIC = 16;
+let MAX_TRAFFIC_NOW = 16;
 
 function trafficVehicle(seed) {
   const c = TRAFFIC_COLORS[seed % TRAFFIC_COLORS.length];
@@ -1959,7 +1960,7 @@ function updateTraffic(dt) {
       t.v *= 0.5;
     }
   }
-  if (traffic.length < MAX_TRAFFIC && Math.random() < dt * 9) spawnTraffic();
+  if (traffic.length < MAX_TRAFFIC_NOW && Math.random() < dt * 9) spawnTraffic();
 }
 
 function drawTraffic(sc) {
@@ -2130,7 +2131,7 @@ function updatePeds(dt) {
     p.a = Math.atan2(by - ay, bx - ax);
     p.step += sp * dt * 5;
   }
-  if (peds.length < MAX_PEDS && Math.random() < dt * 7) spawnPed();
+  if (peds.length < MAX_PEDS_NOW && Math.random() < dt * 7) spawnPed();
 }
 
 function drawPeds(sc) {
@@ -2169,10 +2170,18 @@ function perfTick(now) {
   }
 }
 function applyQuality() {
-  if (perf.level === 0) { CFG.extrudeRange = 85; CFG.detail = 0; }
-  else if (perf.level === 1) { CFG.extrudeRange = CFG.bigScreen ? 140 : 115; CFG.detail = 0; }
-  else { CFG.extrudeRange = CFG.bigScreen ? 190 : 150; CFG.detail = 1; }
+  if (perf.level === 0) {
+    CFG.extrudeRange = 85; CFG.detail = 0; CFG.b3dRange = 95;
+    cam3.far = 170; MAX_TRAFFIC_NOW = 7; MAX_PEDS_NOW = 8;
+  } else if (perf.level === 1) {
+    CFG.extrudeRange = CFG.bigScreen ? 140 : 115; CFG.detail = 0; CFG.b3dRange = CFG.bigScreen ? 160 : 135;
+    cam3.far = 240; MAX_TRAFFIC_NOW = 11; MAX_PEDS_NOW = 14;
+  } else {
+    CFG.extrudeRange = CFG.bigScreen ? 190 : 150; CFG.detail = 1; CFG.b3dRange = CFG.bigScreen ? 260 : 210;
+    cam3.far = 340; MAX_TRAFFIC_NOW = MAX_TRAFFIC; MAX_PEDS_NOW = MAX_PEDS;
+  }
 }
+let MAX_PEDS_NOW = MAX_PEDS;
 /* ============================================================
    3D-Renderer: perspektivische Verfolgerkamera
    ============================================================ */
